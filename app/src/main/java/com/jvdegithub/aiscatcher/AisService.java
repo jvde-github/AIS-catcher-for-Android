@@ -36,10 +36,6 @@ public class AisService extends Service {
 
     PowerManager.WakeLock wakeLock;
 
-    public interface ServiceCallback {
-        void onClose();
-    }
-
     private void sendBroadcast (){
         Intent intent = new Intent ("message");
         LocalBroadcastManager.getInstance(this).sendBroadcast(intent);
@@ -110,13 +106,7 @@ public class AisService extends Service {
 
         if(intent != null) {
 
-            int source = (int) intent.getExtras().get("source");
-            int fd = (int) intent.getExtras().get("USB");
-            int cgfwide = (int) intent.getExtras().get("CGFWIDE");
-            int modeltype = (int) intent.getExtras().get("MODELTYPE");
-            int FPDS = (int) intent.getExtras().get("FPDS");
-
-            int r = AisCatcherJava.createReceiver(source, fd, cgfwide, modeltype, FPDS);
+            int r = AisCatcherJava.createReceiver(intent.getStringExtra("config"), intent.getIntExtra("USB", -1), intent.getIntExtra("LAN", -1));
 
             if (r == 0) {
                 String msg = "Receiver running - " + DeviceManager.getDeviceTypeDescription() + " @ " + AisCatcherJava.getRateDescription();

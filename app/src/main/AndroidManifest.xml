@@ -41,7 +41,7 @@
             android:name=".AisService"
             android:foregroundServiceType="specialUse"
             android:enabled="true"
-            android:exported="true" />
+            android:exported="false" />
 
         <meta-data
             android:name="com.google.android.actions"

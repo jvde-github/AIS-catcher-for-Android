@@ -27,24 +27,10 @@ jobs:
     - name: Setup Android SDK
       uses: android-actions/setup-android@v4
 
-    - name: Install Ninja and check Android SDK
+    - name: Install Ninja
       run: |
         sudo apt-get update
         sudo apt-get install -y ninja-build
-
-    - name: Set permissions for gradlew
-      run: chmod +x gradlew
-
-    - name: Check Android SDK Details
-      run: |
-        echo "SDK Location:"
-        echo $ANDROID_SDK_ROOT
-        echo "Build Tools:"
-        ls -la $ANDROID_SDK_ROOT/build-tools/
-        echo "Platform Tools:"
-        ls -la $ANDROID_SDK_ROOT/platform-tools/
-        echo "NDK versions:"
-        ls -la $ANDROID_SDK_ROOT/ndk/
 
     # Generate version based on date and commit
     - name: Generate version

@@ -27,34 +27,14 @@ public class LogBook {
             logs.remove(0);
         }
         logs.add(MessageFormat.format("[{0, time}] {1}",new Date(), log));
-        notifyLogUpdate(log);
-    }
-
-    public List<String> getLogs() {
-        return logs;
     }
 
     public String getLogAsString() {
         StringBuilder stringBuilder = new StringBuilder();
         for (String log : logs) {
-            stringBuilder.append(log).append("<br/>");        }
-        return stringBuilder.toString();
-    }
-
-    public interface LogUpdateListener {
-        void onLogUpdated(String log);
-    }
-
-    private LogUpdateListener logUpdateListener;
-
-    public void setLogUpdateListener(LogUpdateListener listener) {
-        logUpdateListener = listener;
-    }
-
-    private void notifyLogUpdate(String log) {
-        if (logUpdateListener != null) {
-            logUpdateListener.onLogUpdated(log);
+            stringBuilder.append(log).append("<br/>");
         }
+        return stringBuilder.toString();
     }
 
 }

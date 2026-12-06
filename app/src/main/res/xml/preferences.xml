@@ -317,7 +317,7 @@
             android:title="Port"/>
 
         <SwitchPreferenceCompat
-            android:key="31JSON"
+            android:key="u3JSON"
             android:defaultValue="False"
             android:dependency="u3SWITCH"
             android:title="JSON"/>
@@ -347,7 +347,7 @@
 
     </PreferenceCategory>
 
-<PreferenceCategory>
+<PreferenceCategory
     android:key="output_tcp_server_category"
     android:title="Output TCP NMEA Server">
 

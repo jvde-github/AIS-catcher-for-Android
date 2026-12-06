@@ -143,7 +143,6 @@ public class LocationHelper implements LocationListener {
                     && grantResults[1] == PackageManager.PERMISSION_GRANTED) {
 
                 requestLocationUpdates();
-            } else {
             }
         }
     }

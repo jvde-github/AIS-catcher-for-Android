@@ -24,15 +24,11 @@ public class AisCatcherJava {
 
     public interface AisCallback {
 
-        void onNMEA(final String line);
-
         void onConsole(final String line);
 
         void onError(final String line);
 
         void onUpdate();
-
-        void onMessage(final String line);
     }
 
     private static AisCallback callback = null;
@@ -41,7 +37,7 @@ public class AisCatcherJava {
 
     static native String getLibraryVersion();
 
-    static native int createReceiver(int source, int FD, int CGF_wide, int model_type, int FPDS);
+    static native int createReceiver(String config, int FD, int lan);
 
     static native int Run();
 
@@ -49,23 +45,7 @@ public class AisCatcherJava {
 
     static native int forceStop();
 
-    static native boolean isStreaming();
-
-    static native int applySetting(String dev, String Setting, String Param);
-
-    static native int createUDP(String h, String p, boolean JSON);
-
-    static native int createTCPlistener(String p);
-    static native int createWebViewer(String p);
-
-    static native int createSharing(boolean b, String key, boolean anonymous);
-
     static native int setOwnMMSI(int mmsi, int mode, int interval);
-
-    static native int createHTTP(boolean b, String url, String userpwd, String id, String interval, String protocol, boolean gzip);
-
-
-    static native int getSampleRate();
 
     static native String getRateDescription();
 
@@ -75,12 +55,9 @@ public class AisCatcherJava {
 
     static native void feedSky(int[] constellation, int[] svid, float[] cn0, float[] elevation, float[] azimuth, boolean[] used, float[] carrierHz);
 
-    static native void setDeviceDescription(String p, String v, String s);
-
     public static class Statistics {
 
-        private static int DataB = 0;
-        private static int DataGB = 0;
+        private static long Data = 0;
         private static int Total = 0;
         private static int ChA = 0;
         private static int ChB = 0;
@@ -90,24 +67,9 @@ public class AisCatcherJava {
         private static int Msg24 = 0;
         private static int MsgOther = 0;
 
-        public static int getDataB() {
-            return DataB;
-        }
-
-        public static int getDataGB() {
-            return DataGB;
-        }
-
         public static String getDataString() {
             DecimalFormat df = new DecimalFormat("0.0");
-
-            if (DataGB != 0) {
-                float data = (float) getDataGB() + (float) getDataB() / 1000000000.0f;
-                return df.format(data) + " GB";
-            } else {
-                float data = (float) getDataB() / 1000000.0f;
-                return df.format(data) + " MB";
-            }
+            return Data >= 1000000000L ? df.format(Data / 1e9) + " GB" : df.format(Data / 1e6) + " MB";
         }
 
         public static int getTotal() {
@@ -163,18 +125,6 @@ public class AisCatcherJava {
     public static void Reset() {
 
         Statistics.Reset();
-    }
-
-    private static void onNMEA(String nmea) {
-
-        if (callback != null)
-            callback.onNMEA(nmea);
-    }
-
-    private static void onMessage(String str) {
-
-        if (callback != null)
-            callback.onMessage(str);
     }
 
     public static void onStatus(String str) {

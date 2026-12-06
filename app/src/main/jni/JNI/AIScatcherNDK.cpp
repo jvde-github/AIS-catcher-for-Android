@@ -17,86 +17,44 @@
  */
 
 #include <jni.h>
-#include <android/log.h>
 
 #include <vector>
-#include <deque>
 #include <string>
-#include <sstream>
 #include <atomic>
 #include <mutex>
 #include <algorithm>
 #include <cmath>
-
-const int TIME_CONSTRAINT = 120;
-bool communityFeed = false;
-
-#define LOG_TAG "AIS-catcher JNI"
-
-#define LOGE(...) \
-  __android_log_print(ANDROID_LO \
-  G_ERROR, LOG_TAG, __VA_ARGS__)
+#include <csignal>
 
 #include "AIS-catcher.h"
-#include "Receiver.h"
-#include "JSONAIS.h"
-#include "Signals.h"
 #include "Common.h"
-#include "Model.h"
-#include "Network.h"
 #include "Site.h"
 #include "Logger.h"
 #include "NMEA.h"
 
-// by their directory: AIRSPY.h and AIRSPYHF.h are the libraries' own headers on a case-insensitive disk
-#include "Device/RTLSDR.h"
-#include "Device/AIRSPYHF.h"
-#include "Device/HACKRF.h"
-#include "Device/RTLTCP.h"
-#include "Device/SpyServer.h"
-#include "Device/AIRSPY.h"
+// by their directory: config.h is libusb's own header on a case-insensitive disk
+#include "Application/Config.h"
+#include "Application/Engine.h"
 
-#include "Keys.h"
-
-static AIS::Keys deviceSettingKey(const std::string &s) {
-    if (s == "RATE")       return AIS::KEY_SETTING_SAMPLE_RATE;
-    if (s == "BW")         return AIS::KEY_SETTING_BANDWIDTH;
-    if (s == "TUNER")      return AIS::KEY_SETTING_TUNER;
-    if (s == "FREQOFFSET") return AIS::KEY_SETTING_FREQOFFSET;
-    if (s == "RTLAGC")     return AIS::KEY_SETTING_RTLAGC;
-    if (s == "BIASTEE")    return AIS::KEY_SETTING_BIASTEE;
-    if (s == "HOST")       return AIS::KEY_SETTING_HOST;
-    if (s == "PORT")       return AIS::KEY_SETTING_PORT;
-    if (s == "PROTOCOL")   return AIS::KEY_SETTING_PROTOCOL;
-    if (s == "GAIN")       return AIS::KEY_SETTING_GAIN;
-    if (s == "LINEARITY")  return AIS::KEY_SETTING_LINEARITY;
-    return (AIS::Keys)-1;
-}
-
-static int javaVersion;
-
-static JavaVM *javaVm = nullptr;
 static jclass javaClass = nullptr;
 static jclass javaStatisticsClass = nullptr;
 
 struct Statistics {
-    uint64_t DataSize;
     int Total;
     int ChA;
     int ChB;
     int Msg[28];
-    int Error;
-
 } statistics;
+
+static ByteCounter rawcounter;
 
 // What lives as long as the app: the phone as the one station, the tracker
 // and the viewers, the app's own on its port and one on the network when the
 // settings ask for it
 static Site site;
 static int viewer_port = -1;
-int webviewer_port = -1;
+static int webviewer_port = -1;
 static float station_lat = LAT_UNDEFINED, station_lon = LON_UNDEFINED;
-static std::string device_product, device_vendor, device_serial;
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *, void *) {
     return JNI_VERSION_1_6;
@@ -116,94 +74,55 @@ std::string toString(JNIEnv* env, jstring jStr) {
     return result;
 }
 
-void pushStatistics(JNIEnv *env) {
+static void pushStatistics(JNIEnv *env) {
+    auto set = [env](const char *field, int value) {
+        env->SetStaticIntField(javaStatisticsClass, env->GetStaticFieldID(javaStatisticsClass, field, "I"), value);
+    };
+    const int *m = statistics.Msg;
+    const int m123 = m[1] + m[2] + m[3], m1819 = m[18] + m[19], m24 = m[24] + m[25];
 
-    const int GB = 1000000000;
-    env->SetStaticIntField(javaStatisticsClass,
-                           env->GetStaticFieldID(javaStatisticsClass, "DataB", "I"),
-                           (int)(statistics.DataSize % GB));
-    env->SetStaticIntField(javaStatisticsClass,
-                           env->GetStaticFieldID(javaStatisticsClass, "DataGB", "I"),
-                           (int)(statistics.DataSize / GB));
-    env->SetStaticIntField(javaStatisticsClass,
-                           env->GetStaticFieldID(javaStatisticsClass, "Total", "I"),
-                           statistics.Total);
-    env->SetStaticIntField(javaStatisticsClass,
-                           env->GetStaticFieldID(javaStatisticsClass, "ChA", "I"), statistics.ChA);
-    env->SetStaticIntField(javaStatisticsClass,
-                           env->GetStaticFieldID(javaStatisticsClass, "ChB", "I"), statistics.ChB);
-    env->SetStaticIntField(javaStatisticsClass,
-                           env->GetStaticFieldID(javaStatisticsClass, "Msg123", "I"),
-                           statistics.Msg[1] + statistics.Msg[2] + statistics.Msg[3]);
-    env->SetStaticIntField(javaStatisticsClass,
-                           env->GetStaticFieldID(javaStatisticsClass, "Msg5", "I"),
-                           statistics.Msg[5]);
-    env->SetStaticIntField(javaStatisticsClass,
-                           env->GetStaticFieldID(javaStatisticsClass, "Msg1819", "I"),
-                           statistics.Msg[18] + statistics.Msg[19]);
-    env->SetStaticIntField(javaStatisticsClass,
-                           env->GetStaticFieldID(javaStatisticsClass, "Msg24", "I"),
-                           statistics.Msg[24] + statistics.Msg[25]);
-    env->SetStaticIntField(javaStatisticsClass,
-                           env->GetStaticFieldID(javaStatisticsClass, "MsgOther", "I"),
-                           statistics.Total -
-                           (statistics.Msg[1] + statistics.Msg[2] + statistics.Msg[3] +
-                            statistics.Msg[5] + statistics.Msg[18] + statistics.Msg[19] +
-                            statistics.Msg[24] + statistics.Msg[25]));
+    env->SetStaticLongField(javaStatisticsClass, env->GetStaticFieldID(javaStatisticsClass, "Data", "J"),
+                            (jlong) rawcounter.received());
+    set("Total", statistics.Total);
+    set("ChA", statistics.ChA);
+    set("ChB", statistics.ChB);
+    set("Msg123", m123);
+    set("Msg5", m[5]);
+    set("Msg1819", m1819);
+    set("Msg24", m24);
+    set("MsgOther", statistics.Total - (m123 + m[5] + m1819 + m24));
 }
 
-static void callbackMessage(JNIEnv *env, const std::string &str) {
-
-    jstring jstr = env->NewStringUTF(str.c_str());
-    jmethodID method = env->GetStaticMethodID(javaClass, "onMessage", "(Ljava/lang/String;)V");
-    env->CallStaticVoidMethod(javaClass, method, jstr);
-}
-
-static void callbackConsole(JNIEnv *env, const std::string &str) {
-
-    jstring jstr = env->NewStringUTF(str.c_str());
-    jmethodID method = env->GetStaticMethodID(javaClass, "onStatus", "(Ljava/lang/String;)V");
-    env->CallStaticVoidMethod(javaClass, method, jstr);
-}
-
-static void callbackConsoleFormat(JNIEnv *env, const char *format, ...) {
-
-    char buffer[256];
-    va_list args;
-    va_start (args, format);
-    vsnprintf(buffer, 255, format, args);
-
-    jstring jstr = env->NewStringUTF(buffer);
-    jmethodID method = env->GetStaticMethodID(javaClass, "onStatus", "(Ljava/lang/String;)V");
-    env->CallStaticVoidMethod(javaClass, method, jstr);
-
-    va_end (args);
+static void callJava(JNIEnv *env, const char *method, const std::string &str) {
+    jstring s = env->NewStringUTF(str.c_str());
+    env->CallStaticVoidMethod(javaClass, env->GetStaticMethodID(javaClass, method, "(Ljava/lang/String;)V"), s);
+    env->DeleteLocalRef(s);
 }
 
 static void callbackUpdate(JNIEnv *env) {
-
     pushStatistics(env);
-
-    jmethodID method = env->GetStaticMethodID(javaClass, "onUpdate", "()V");
-    env->CallStaticVoidMethod(javaClass, method);
+    env->CallStaticVoidMethod(javaClass, env->GetStaticMethodID(javaClass, "onUpdate", "()V"));
 }
 
 static void callbackError(JNIEnv *env, const std::string &str) {
-
-    callbackConsole(env, str+"\r\n");
+    callJava(env, "onStatus", str + "\r\n");
     Error() << str;
+    callJava(env, "onError", str);
+}
 
-    jstring jstr = env->NewStringUTF(str.c_str());
-    jmethodID method = env->GetStaticMethodID(javaClass, "onError", "(Ljava/lang/String;)V");
-    env->CallStaticVoidMethod(javaClass, method, jstr);
+template <typename F>
+static jint guarded(JNIEnv *env, F body) {
+    try {
+        body();
+        return 0;
+    } catch (std::exception &e) {
+        callbackError(env, e.what());
+        return -1;
+    }
 }
 
 class NMEAcounter : public StreamIn<AIS::Message> {
-    std::string list;
-    bool clean = true;
-
 public:
-
     void Receive(const AIS::Message *data, int len, TAG &tag) {
         for (int i = 0; i < len; i++) {
             statistics.Total++;
@@ -214,79 +133,22 @@ public:
                 statistics.ChB++;
 
             int msg = data[i].type();
-
-            if (msg > 27 || msg < 1) statistics.Error++;
             if (msg <= 27) statistics.Msg[msg]++;
         }
     }
 };
 
-class RAWcounter : public StreamIn<RAW> {
-public:
+static std::unique_ptr<Engine> engine;
+static NMEAcounter counter;
 
-    void Receive(const RAW *data, int len, TAG &tag) {
-        statistics.DataSize += data->size;
-    }
-};
+static int own_mmsi = 0;
+static int own_mode = 0;
+static int own_interval = 0;
 
-struct Drivers {
-    Device::RTLSDR RTLSDR;
-    Device::RTLTCP RTLTCP;
-    Device::SpyServer SPYSERVER;
-    Device::AIRSPY AIRSPY;
-    Device::AIRSPYHF AIRSPYHF;
-} drivers;
-
-std::vector<std::string> UDPhost;
-std::vector<std::string> UDPport;
-std::vector<bool> UDPJSON;
-std::string TCP_listener_port;
-
-bool sharing = false;
-std::string sharingKey = "";
-
-int own_mmsi = 0;
-int own_mode = 0;
-int own_interval = 0;
-
-bool http_enabled = false;
-bool http_gzip = false;
-std::string http_url, http_userpwd, http_id, http_interval, http_protocol;
-
-NMEAcounter NMEAcounter;
-RAWcounter rawcounter;
-
-Device::Device *device = nullptr;
-static std::unique_ptr<AIS::Model> model = nullptr;
-AIS::JSONAIS json2ais;
-
-// The app's one device and model as the site reaches them, to put its consumers on
-struct AppWiring : EngineWiring {
-    void unwire() override {
-        model->Output().out.clear();
-        json2ais.out.clear();
-        model->Output() >> NMEAcounter;
-        model->Output() >> json2ais;
-    }
-    void feed(Tracker &t, const TrackerSpec *) override {
-        json2ais.out.Connect(&t.json());
-    }
-    uint64_t route(const std::vector<std::string> &, uint64_t groups_in, const std::string &) override {
-        return groups_in;
-    }
-    void wire(IO::OutputMessage &o) override {
-        const bool json = o.fmt == MessageFormat::JSON_FULL || o.fmt == MessageFormat::JSON_ANNOTATED ||
-                          o.fmt == MessageFormat::JSON_SPARSE;
-        if (json)
-            json2ais.out.Connect((StreamIn<JSON::JSON> *) &o);
-        else
-            model->Output().out.Connect((StreamIn<AIS::Message> *) &o);
-    }
-    uint64_t radios() override { return GROUPS_ALL; }
-} wiring;
+static const char *const ANONYMOUS_KEY = "a6392e08-c57e-4e7a-a4fb-d73bfc7619ae";
 
 // the phone, where its GPS puts it, on the map; riding the own vessel when there is one
-static void publishStation() {
+static StationRegistry phoneStation() {
     StationRegistry stations;
     uint64_t seq = 0;
     StationRegistry::Station s;
@@ -298,7 +160,11 @@ static void publishStation() {
     s.gps = true;
     s.share_loc = true;
     stations.define(s, seq);
-    site.publishStations(stations);
+    return stations;
+}
+
+static void publishStation() {
+    site.publishStations(phoneStation());
 }
 
 // the phone's GPS for its station: fixes from its NMEA, satellites from GnssStatus
@@ -341,9 +207,11 @@ static void configureSite() {
     wireGPS();
 }
 
-std::atomic<bool> stop{false};
+std::atomic<bool> stop{false}, stop_failed{false};
+static std::atomic<bool> by_user{false};
 
-void StopRequest(bool) {
+void StopRequest(bool failed) {
+    if (failed) stop_failed = true;
     stop = true;
 }
 
@@ -352,8 +220,6 @@ JNIEXPORT jint JNICALL
 Java_com_jvdegithub_aiscatcher_AisCatcherJava_InitNative(JNIEnv *env, jclass instance, jint port) {
     Logger::getInstance().setMaxBufferSize(50);
 
-    env->GetJavaVM(&javaVm);
-    javaVersion = env->GetVersion();
     javaClass = (jclass) env->NewGlobalRef(instance);
 
     Info() << "AIS-Catcher " VERSION;
@@ -369,197 +235,76 @@ Java_com_jvdegithub_aiscatcher_AisCatcherJava_InitNative(JNIEnv *env, jclass ins
 }
 
 extern "C"
-JNIEXPORT jboolean JNICALL
-Java_com_jvdegithub_aiscatcher_AisCatcherJava_isStreaming(JNIEnv *, jclass) {
-    if (device && device->isStreaming()) return JNI_TRUE;
-
-    return JNI_FALSE;
-}
-
-extern "C"
 JNIEXPORT jint JNICALL
-Java_com_jvdegithub_aiscatcher_AisCatcherJava_applySetting(JNIEnv *env, jclass, jstring dev, jstring setting, jstring param) {
+Java_com_jvdegithub_aiscatcher_AisCatcherJava_createReceiver(JNIEnv *env, jclass, jstring config, jint fd, jint lan) {
+    signal(SIGPIPE, SIG_IGN);
+    stop = false;
+    stop_failed = false;
+    by_user = false;
 
-    try {
-        std::string d = toString(env,dev);
-        std::string s = toString(env, setting);
-        std::string p = toString(env, param);
+    const jint r = guarded(env, [&] {
+        engine.reset(new Engine());
+        Config c(*engine);
+        c.set(toString(env, config));
 
-        AIS::Keys key = deviceSettingKey(s);
-        if (key == (AIS::Keys)-1) {
-            Error() << "Unknown device setting '" << s << "'";
-            return -1;
+        Receiver &receiver = *engine->receivers.front();
+        receiver.SetKey(AIS::KEY_SETTING_STATION, "1");
+        receiver.devices().setFileDescriptor(fd);
+
+        if (own_mmsi > 0) {
+            engine->own_mmsi = own_mmsi;
+            for (auto &o : engine->outputs.list) {
+                if (own_mode == 1)
+                    o->SetKey(AIS::KEY_SETTING_OWN_INTERVAL, std::to_string(own_interval));
+                else if (own_mode == 2)
+                    o->SetKey(AIS::KEY_SETTING_FILTER, "on").SetKey(AIS::KEY_SETTING_BLOCK_MMSI, std::to_string(own_mmsi));
+            }
         }
 
-        switch (d[0]) {
-            case 't':
-                Info() << "RTLTCP: " << s << " = " << p;
-                drivers.RTLTCP.SetKey(key, p);
-                break;
-            case 'r':
-                Info() << "RTLSDR: " << s << " = " << p;
-                drivers.RTLSDR.SetKey(key, p);
-                break;
-            case 'm':
-                Info() << "AIRSPY: " << s << " = " << p;
-                drivers.AIRSPY.SetKey(key, p);
-                break;
-            case 'h':
-                Info() << "AIRSPYHF: " << s << " = " << p;
-                drivers.AIRSPYHF.SetKey(key, p);
-                break;
-            case 's':
-                Info() << "SPYSERVER: " << s << " = " << p;
-                drivers.SPYSERVER.SetKey(key, p);
-                break;
-
+        IO::OutputMessage *feed = engine->outputs.feed;
+        if (feed && !feed->hasUUID()) {
+            feed->SetKey(AIS::KEY_SETTING_UUID, ANONYMOUS_KEY);
+            Warning() << "Sharing anonymously with the aiscatcher.org community. Choose Settings > Community Share to add your own sharing key or to stop sharing.";
         }
 
-    } catch (std::exception& e) {
-        callbackError(env, e.what());
-        device = nullptr;
-        return -1;
+        engine->screen.setScreen("0");
+        engine->activity = &counter;
+        engine->open(site, phoneStation(), StationDefaults(), true);
+        *receiver.device() >> rawcounter;
+    });
+
+    if (r != 0) {
+        engine.reset();
+        return r;
     }
+
+    webviewer_port = lan;
+    configureSite();
     return 0;
 }
 
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_jvdegithub_aiscatcher_AisCatcherJava_Run(JNIEnv *env, jclass) {
-
-
-    const int TIME_INTERVAL = 1000;
-    const int TIME_MAX = (TIME_CONSTRAINT * 1000) / TIME_INTERVAL;
-    TAG tag;
-    tag.mode = 7;
-    tag.station_id = 1; // the phone's station, so distances are measured from it
-
-    auto setOwnShipKeys = [](Setting &s) {
-        if (own_mmsi <= 0) return;
-        if (own_mode == 1)
-            s.SetKey(AIS::KEY_SETTING_OWN_INTERVAL, std::to_string(own_interval));
-        else if (own_mode == 2) {
-            s.SetKey(AIS::KEY_SETTING_FILTER, "on");
-            s.SetKey(AIS::KEY_SETTING_BLOCK_MMSI, std::to_string(own_mmsi));
-        }
+    // the engine's loop passes every 50 ms: the app's figures once a second
+    int pass = 0;
+    engine->loop_hook = [&] {
+        if (++pass % 20 == 0)
+            callbackUpdate(env);
+        if (pass % 600 == 0)
+            Info() << "Msg Count: " << statistics.Total;
     };
 
-    try {
-        // the outputs: the site starts them, puts them on the model and stops them with the run
-        Outputs outs;
-        auto add = [&](const std::shared_ptr<IO::OutputMessage> &o, const std::string &told) {
-            setOwnShipKeys(*o);
-            outs.list.push_back(o);
-            outs.told.push_back(told);
-        };
-
-        Info() << "Creating UDP output channels";
-
-        for (int i = 0; i < UDPhost.size(); i++) {
-            auto conn = std::make_shared<IO::UDPStreamer>();
-            conn->SetKey(AIS::KEY_SETTING_HOST,UDPhost[i]).SetKey(AIS::KEY_SETTING_PORT,UDPport[i]).SetKey(AIS::KEY_SETTING_MSGFORMAT,UDPJSON[i]?"JSON_NMEA":"NMEA");
-            add(conn, "udp " + UDPhost[i] + ":" + UDPport[i]);
-        }
-
-        if(!TCP_listener_port.empty()) {
-            auto listener = std::make_shared<IO::TCPlistenerStreamer>();
-            Info() << "Creating TCP listener at port " << TCP_listener_port;
-            listener->SetKey(AIS::KEY_SETTING_PORT, TCP_listener_port);
-            listener->SetKey(AIS::KEY_SETTING_TIMEOUT,"0");
-            listener->SetKey(AIS::KEY_SETTING_MSGFORMAT,"NMEA");
-            add(listener, "tcp listener " + TCP_listener_port);
-        }
-
-        if(sharing) {
-            Info() << "Creating Sharing output channel";
-            auto conn = std::make_shared<IO::TCPClientStreamer>();
-
-            conn->SetKey(AIS::KEY_SETTING_HOST, "aiscatcher.org").SetKey(AIS::KEY_SETTING_PORT, "4242").SetKey(AIS::KEY_SETTING_MSGFORMAT, "COMMUNITY_HUB").SetKey(AIS::KEY_SETTING_FILTER, "on").SetKey(AIS::KEY_SETTING_GPS, "off");
-            conn->SetKey(AIS::KEY_SETTING_UUID, sharingKey);
-            add(conn, "sharing");
-            outs.feed = conn.get();
-            outs.sharing_defined = true;
-        }
-
-        if(http_enabled) {
-            Info() << "Creating HTTP output to " << http_url;
-            auto http = std::make_shared<IO::HTTPStreamer>();
-            http->SetKey(AIS::KEY_SETTING_URL, http_url);
-            if(!http_userpwd.empty()) http->SetKey(AIS::KEY_SETTING_USERPWD, http_userpwd);
-            if(!http_id.empty())      http->SetKey(AIS::KEY_SETTING_STATIONID, http_id);
-            if(!http_interval.empty())http->SetKey(AIS::KEY_SETTING_INTERVAL, http_interval);
-            http->SetKey(AIS::KEY_SETTING_PROTOCOL, http_protocol);
-            http->SetKey(AIS::KEY_SETTING_GZIP, http_gzip ? "on" : "off");
-            add(http, "http " + http_url);
-            outs.http = true;
-        }
-
-        // the device, for the viewer's statistics
-        DeviceFacts d;
-        const std::string serial = device_serial.empty() ? "-" : device_serial;
-        d.product = device_product.empty() ? device->getProduct() : device_product;
-        d.vendor = device_vendor.empty() ? "-" : device_vendor;
-        d.serial = serial;
-        d.sample_rate = device->getRateDescription();
-        d.label = d.product + (serial != "-" ? " " + serial : "");
-        d.model = model->getName();
-        site.attachEngine(EngineFacts(1, d), wiring, std::move(outs));
-
-        Info() << "Start Device";
-        device->setTag(tag);
-        device->Play();
-
-        stop = false;
-
-        Info() << "Run Started";
-
-        int time_idx = 0;
-
-        // the network outputs make and keep their connections from poll(), as the
-        // engine's main loop does for the command-line program: every 50 ms, off the
-        // decoding thread
-        const int POLL_INTERVAL = 50;
-
-        while (device->isStreaming() && !stop) {
-            for (int i = 0; i < TIME_INTERVAL / POLL_INTERVAL && device->isStreaming() && !stop; i++) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(POLL_INTERVAL));
-                site.pollOutputs();
-            }
-
-            callbackUpdate(env);
-            if(++time_idx % 30 == 0)
-            Info() << "Msg Count: " << statistics.Total;
-        }
-
-    }
-    catch (std::exception& e) {
-        callbackError(env, e.what());
-    }
-
-    try {
-        if (device) device->Stop();
-
-        model->Output().out.clear();
-        json2ais.out.clear();
-
-        // the outputs stop with the engine
-        site.detachEngine();
-
-        UDPport.clear();
-        UDPhost.clear();
-        UDPJSON.clear();
-
+    guarded(env, [] { engine->run(); });
+    guarded(env, [] {
+        engine->detach();
         // the network viewer goes with the run, as it came with it
         webviewer_port = -1;
         configureSite();
+    });
 
-    } catch (std::exception& e) {
-        callbackError(env, e.what());
-    }
-
-    if (!stop) {
+    if (!by_user)
         callbackError(env, "Device disconnected");
-    }
 
     return 0;
 }
@@ -568,187 +313,15 @@ extern "C"
 JNIEXPORT jint JNICALL
 Java_com_jvdegithub_aiscatcher_AisCatcherJava_Close(JNIEnv *env, jclass) {
     Info() << "Device closing";
-
-    try {
-        if (device) device->Close();
-        device = nullptr;
-        model.reset();
-    }
-    catch (std::exception& e) {
-        callbackError(env, e.what());
-        return -1;
-    }
-    return 0;
+    return guarded(env, [] { engine.reset(); });
 }
 
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_jvdegithub_aiscatcher_AisCatcherJava_forceStop(JNIEnv *env, jclass) {
     Info() << "Stop requested";
+    by_user = true;
     stop = true;
-    return 0;
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_com_jvdegithub_aiscatcher_AisCatcherJava_createReceiver(JNIEnv *env, jclass, jint source,
-                                                             jint fd,  jint CGF_wide, jint model_type, jint FPDS) {
-
-    Info() << "Creating Receiver (source = " << static_cast<int>(source)
-              << ", fd = " << static_cast<int>(fd)
-              << ", CGF wide = " << static_cast<int>(CGF_wide)
-              << ", model = " << static_cast<int>(model_type)
-              << ", FPDS = " << static_cast<int>(FPDS) << ")" << std::endl;
-
-    if (source == 0) {
-        Info() << "Device: RTLTCP";
-        device = &drivers.RTLTCP;
-    } else if (source == 1) {
-        Info() << "Device: RTLSDR";
-        device = &drivers.RTLSDR;
-    } else if (source == 2) {
-        Info() << "Device: AIRSPY";
-        device = &drivers.AIRSPY;
-    } else if (source == 3) {
-        Info() << "Device: AIRSPYHF";
-        device = &drivers.AIRSPYHF;
-    } else if (source == 4) {
-        Info() << "Device: SPYSERVER";
-        device = &drivers.SPYSERVER;
-    } else {
-        Info() << "Support for this device not included.";
-        return -1;
-    }
-
-    try {
-        device->out.clear();
-        device->OpenWithFileDescriptor(fd);
-        device->setFrequency(162000000);
-    }
-    catch (std::exception& e) {
-        callbackError(env, e.what());
-        device = nullptr;
-        return -1;
-    }
-
-    Info() << "Creating Model";
-    try {
-
-        Info() << "Building model with sampling rate: " << device->getSampleRate() / 1000;
-
-        model.reset();
-
-        if(device && device->getFormat() == Format::TXT) {
-            Info() << "Model: NMEA";
-
-            model = std::make_unique<AIS::ModelNMEA>();
-            if (own_mmsi > 0) {
-                model->setOwnMMSI(own_mmsi);
-                model->SetKey(AIS::KEY_SETTING_NMEA_REFRESH, "ON");
-            }
-            model->buildModel('A','B',device->getSampleRate(), false, device);
-        }
-        else {
-            if(model_type == 0) {
-
-                // AIS-catcher's default model
-                Info() << "Model: default (AIS engine v2 high)";
-                model = std::make_unique<AIS::ModelEngineV2>(true);
-            }
-            else {
-                Info() << "Model: Base (FM)";
-                model = std::make_unique<AIS::ModelBase>();
-            }
-
-            std::string s = (FPDS == 0)?"OFF":"ON";
-            model->SetKey(AIS::KEY_SETTING_FP_DS,s);
-            Info() <<  "Fixed Point Downsampler: " << s;
-
-            if (own_mmsi > 0)
-                model->setOwnMMSI(own_mmsi);
-            model->buildModel('A','B',device->getSampleRate(), false, device);
-        }
-
-    } catch (std::exception& e) {
-        callbackError(env, e.what());
-        device = nullptr;
-        return -1;
-    }
-
-    device->out >> rawcounter;
-    *device >> site.received();
-
-    // the network viewer, when the settings ask for one
-    configureSite();
-
-    return 0;
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_com_jvdegithub_aiscatcher_AisCatcherJava_createUDP(JNIEnv *env, jclass clazz, jstring h,
-                                                        jstring p, jboolean J) {
-    try {
-        UDPport.resize(UDPport.size() + 1);
-        UDPhost.resize(UDPhost.size() + 1);
-        UDPJSON.resize(UDPJSON.size() + 1);
-
-        jboolean b;
-        std::string host = toString(env,h);
-        std::string port = toString(env, p);
-        bool JSON = J;
-
-        UDPport[UDPport.size() - 1] = port;
-        UDPhost[UDPhost.size() - 1] = host;
-        UDPJSON[UDPJSON.size()-1] = JSON;
-
-        Info() << "UDP: " << host << ":" << port << (J ? std::string(" (JSON)") : std::string(" (NMEA)"));
-    } catch (std::exception& e) {
-        callbackError(env, e.what());
-        device = nullptr;
-        return -1;
-    }
-    return 0;
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_com_jvdegithub_aiscatcher_AisCatcherJava_createWebViewer(JNIEnv *env, jclass clazz,
-                                                              jstring p) {
-    try {
-        jboolean b;
-        std::string port = toString(env,p);
-        webviewer_port = std::stoi(port);
-
-        Info() << "Web Viewer active on port " << port;
-
-    } catch (std::exception& e) {
-        callbackError(env, e.what());
-        device = nullptr;
-        return -1;
-    }
-    return 0;}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_com_jvdegithub_aiscatcher_AisCatcherJava_createSharing(JNIEnv *env, jclass clazz, jboolean b,
-                                                            jstring k, jboolean anonymous) {
-    if(b) {
-        jboolean isCopy;
-        std::string key = toString(env,k);
-
-        sharing = communityFeed = true;
-        sharingKey = key;
-
-        if(anonymous)
-            Warning() << "Sharing anonymously with the aiscatcher.org community. Choose Settings > Community Share to add your own sharing key or to stop sharing.";
-        else
-            Info() << "Community Sharing: " << key;
-    }
-    else {
-        sharing = communityFeed = false;
-        sharingKey = "";
-    }
     return 0;
 }
 
@@ -773,38 +346,6 @@ Java_com_jvdegithub_aiscatcher_AisCatcherJava_setOwnMMSI(JNIEnv *env, jclass cla
 }
 
 extern "C"
-JNIEXPORT jint JNICALL
-Java_com_jvdegithub_aiscatcher_AisCatcherJava_createHTTP(JNIEnv *env, jclass clazz, jboolean b,
-                                                         jstring url, jstring userpwd, jstring id,
-                                                         jstring interval, jstring protocol, jboolean gzip) {
-    if(b) {
-        http_enabled = true;
-        http_url = toString(env, url);
-        http_userpwd = toString(env, userpwd);
-        http_id = toString(env, id);
-        http_interval = toString(env, interval);
-        http_protocol = toString(env, protocol);
-        http_gzip = gzip;
-        Info() << "HTTP output: " << http_url << " (" << http_protocol << (http_gzip ? ", gzip" : "") << ")";
-    }
-    else {
-        http_enabled = false;
-        http_gzip = false;
-        http_url = http_userpwd = http_id = http_interval = http_protocol = "";
-    }
-    return 0;
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_com_jvdegithub_aiscatcher_AisCatcherJava_getSampleRate(JNIEnv *env, jclass clazz) {
-    if (device == NULL) return 0;
-
-    return device->getSampleRate();
-}
-
-
-extern "C"
 JNIEXPORT void JNICALL
 Java_com_jvdegithub_aiscatcher_AisCatcherJava_00024Statistics_Init(JNIEnv *env, jclass instance) {
     javaStatisticsClass = (jclass) env->NewGlobalRef(instance);
@@ -816,6 +357,7 @@ JNIEXPORT void JNICALL
 Java_com_jvdegithub_aiscatcher_AisCatcherJava_00024Statistics_Reset(JNIEnv *env, jclass instance) {
 
     memset(&statistics, 0, sizeof(statistics));
+    rawcounter.Reset();
 
     callbackUpdate(env);
 }
@@ -922,34 +464,8 @@ Java_com_jvdegithub_aiscatcher_AisCatcherJava_getLibraryVersion(JNIEnv *env, job
 }
 
 extern "C"
-JNIEXPORT void JNICALL
-Java_com_jvdegithub_aiscatcher_AisCatcherJava_setDeviceDescription(JNIEnv *env, jclass clazz,
-                                                                   jstring p, jstring v,
-                                                                   jstring s) {
-
-    std::string product = toString(env,p);
-    std::string vendor = toString(env,v);
-    std::string serial = toString(env, s);
-
-    device_product = product;
-    device_vendor = vendor;
-    device_serial = serial;
-}
-
-extern "C"
 JNIEXPORT jstring JNICALL
 Java_com_jvdegithub_aiscatcher_AisCatcherJava_getRateDescription(JNIEnv *env, jclass clazz) {
-    if (device == nullptr) return env->NewStringUTF("");
-    return env->NewStringUTF(device->getRateDescription().c_str());
-}
-
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_com_jvdegithub_aiscatcher_AisCatcherJava_createTCPlistener(JNIEnv *env, jclass clazz,
-                                                                jstring p) {
-    std::string port = toString(env, p);
-    TCP_listener_port = port;
-    Info() << "TCP Listener: "  << port ;
-    return 0;
+    Device::Device *device = engine ? engine->receivers.front()->device() : nullptr;
+    return env->NewStringUTF(device ? device->getRateDescription().c_str() : "");
 }

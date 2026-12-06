@@ -4,11 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
-import android.net.ConnectivityManager;
-import android.net.NetworkCapabilities;
 import android.os.Bundle;
 
-import androidx.appcompat.app.AppCompatDelegate;
 import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
 
@@ -31,16 +28,6 @@ public class WebViewMapFragment extends Fragment {
     private LogBook logbook;
     private SharedPreferences sharedPreferences;
     private Context context;
-
-    public static WebViewMapFragment newInstance() {
-        return new WebViewMapFragment();
-    }
-
-    private boolean isOnline() {
-        ConnectivityManager connectivityManager = (ConnectivityManager) getActivity().getSystemService(Context.CONNECTIVITY_SERVICE);
-        NetworkCapabilities networkCapabilities = connectivityManager.getNetworkCapabilities(connectivityManager.getActiveNetwork());
-        return networkCapabilities != null && networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
-    }
 
     private SharedPreferences getSharedPreferences() {
         if (sharedPreferences == null && context != null) {
@@ -102,7 +89,6 @@ public class WebViewMapFragment extends Fragment {
 
         String url = "http://localhost:" + MainActivity.port + "?welcome=false&android=true";
 
-        int currentNightMode = AppCompatDelegate.getDefaultNightMode();
         if ((getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
             url += "&dark_mode=true";
         else
@@ -116,9 +102,12 @@ public class WebViewMapFragment extends Fragment {
     @Override
     public void onPause() {
         super.onPause();
+        // taken now: the answer can come after the fragment is detached
+        SharedPreferences prefs = getSharedPreferences();
+        if (prefs == null) return;
         webView.evaluateJavascript("localStorage.getItem('settings');", value -> {
             if (value != null && !value.equals("null")) {
-                getSharedPreferences().edit().putString("localStorageContent", value).apply();
+                prefs.edit().putString("localStorageContent", value).apply();
             }
         });
     }

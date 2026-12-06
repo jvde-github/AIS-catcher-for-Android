@@ -24,7 +24,6 @@ import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.method.DigitsKeyListener;
-import android.util.Log;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
@@ -39,7 +38,11 @@ import androidx.preference.SeekBarPreference;
 import com.jvdegithub.aiscatcher.tools.InputFilterIP;
 import com.jvdegithub.aiscatcher.tools.InputFilterMinMax;
 
-import java.util.Objects;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.Locale;
 
 public class Settings extends AppCompatActivity {
 
@@ -57,67 +60,69 @@ public class Settings extends AppCompatActivity {
     static void setDefault(Context context) {
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
 
-        preferences.edit().putString("sSHARINGKEY", "").commit();
-        preferences.edit().putString("sSHARINGMODE", "ANONYMOUS").commit();
-        preferences.edit().putBoolean("sAUTOSTART", false).commit();
-        preferences.edit().putBoolean("sKEEPSCREENON", false).commit();
+        preferences.edit()
+                .putString("sSHARINGKEY", "")
+                .putString("sSHARINGMODE", "ANONYMOUS")
+                .putBoolean("sAUTOSTART", false)
+                .putBoolean("sKEEPSCREENON", false)
 
-        preferences.edit().putBoolean("w1SWITCH", false).commit();
-        preferences.edit().putString("w1PORT", "8100").commit();
+                .putBoolean("w1SWITCH", false)
+                .putString("w1PORT", "8100")
 
-        preferences.edit().putString("oCGF_WIDE", "Default").commit();
-        preferences.edit().putString("oMODEL_TYPE", "Default").commit();
-        preferences.edit().putBoolean("oFP_DS", false).commit();
+                .putString("oCGF_WIDE", "Default")
+                .putString("oMODEL_TYPE", "Default")
+                .putBoolean("oFP_DS", false)
 
-        preferences.edit().putString("oOWNMMSI", "").commit();
-        preferences.edit().putString("oOWNMODE", "ALL").commit();
+                .putString("oOWNMMSI", "")
+                .putString("oOWNMODE", "ALL")
 
-        preferences.edit().putString("rRATE", "288K").commit();
-        preferences.edit().putBoolean("rRTLAGC", false).commit();
-        preferences.edit().putString("rTUNER", "Auto").commit();
-        preferences.edit().putBoolean("rBIASTEE", false).commit();
-        preferences.edit().putString("rFREQOFFSET", "0").commit();
-        preferences.edit().putBoolean("rBANDWIDTH", false).commit();
+                .putString("rRATE", "288K")
+                .putBoolean("rRTLAGC", false)
+                .putString("rTUNER", "Auto")
+                .putBoolean("rBIASTEE", false)
+                .putString("rFREQOFFSET", "0")
+                .putBoolean("rBANDWIDTH", false)
 
-        preferences.edit().putString("tPROTOCOL", "RTLTCP").commit();
-        preferences.edit().putString("tRATE", "240K").commit();
-        preferences.edit().putString("tTUNER", "Auto").commit();
-        preferences.edit().putString("tHOST", "localhost").commit();
-        preferences.edit().putString("tPORT", "12345").commit();
+                .putString("tPROTOCOL", "RTLTCP")
+                .putString("tRATE", "240K")
+                .putString("tTUNER", "Auto")
+                .putString("tHOST", "localhost")
+                .putString("tPORT", "12345")
 
-        preferences.edit().putString("sRATE", "96K").commit();
-        preferences.edit().putString("sHOST", "localhost").commit();
-        preferences.edit().putString("sPORT", "5555").commit();
-        preferences.edit().putInt("sGAIN", 14).commit();
+                .putString("sRATE", "96K")
+                .putString("sHOST", "localhost")
+                .putString("sPORT", "5555")
+                .putInt("sGAIN", 14)
 
-        preferences.edit().putBoolean("u1SWITCH", true).commit();
-        preferences.edit().putString("u1HOST", "127.0.0.1").commit();
-        preferences.edit().putString("u1PORT", "10110").commit();
-        preferences.edit().putBoolean("u1JSON", false).commit();
+                .putBoolean("u1SWITCH", true)
+                .putString("u1HOST", "127.0.0.1")
+                .putString("u1PORT", "10110")
+                .putBoolean("u1JSON", false)
 
-        preferences.edit().putBoolean("u2SWITCH", false).commit();
-        preferences.edit().putString("u2HOST", "127.0.0.1").commit();
-        preferences.edit().putString("u2PORT", "10111").commit();
-        preferences.edit().putBoolean("u2JSON", false).commit();
+                .putBoolean("u2SWITCH", false)
+                .putString("u2HOST", "127.0.0.1")
+                .putString("u2PORT", "10111")
+                .putBoolean("u2JSON", false)
 
-        preferences.edit().putBoolean("u3SWITCH", false).commit();
-        preferences.edit().putString("u3HOST", "127.0.0.1").commit();
-        preferences.edit().putString("u3PORT", "10111").commit();
-        preferences.edit().putBoolean("u3JSON", false).commit();
+                .putBoolean("u3SWITCH", false)
+                .putString("u3HOST", "127.0.0.1")
+                .putString("u3PORT", "10111")
+                .putBoolean("u3JSON", false)
 
-        preferences.edit().putBoolean("u4SWITCH", false).commit();
-        preferences.edit().putString("u4HOST", "127.0.0.1").commit();
-        preferences.edit().putString("u4PORT", "10111").commit();
-        preferences.edit().putBoolean("u4JSON", false).commit();
+                .putBoolean("u4SWITCH", false)
+                .putString("u4HOST", "127.0.0.1")
+                .putString("u4PORT", "10111")
+                .putBoolean("u4JSON", false)
 
-        preferences.edit().putBoolean("s1SWITCH", false).commit();
-        preferences.edit().putString("s1PORT", "5012").commit();
+                .putBoolean("s1SWITCH", false)
+                .putString("s1PORT", "5012")
 
-        preferences.edit().putInt("mLINEARITY", 17).commit();
-        preferences.edit().putString("mRATE", "2500K").commit();
-        preferences.edit().putBoolean("mBIASTEE", false).commit();
+                .putInt("mLINEARITY", 17)
+                .putString("mRATE", "2500K")
+                .putBoolean("mBIASTEE", false)
 
-        preferences.edit().putString("hRATE", "192K").commit();
+                .putString("hRATE", "192K")
+                .commit();
     }
 
     static boolean setDefaultOnFirst(Context context) {
@@ -160,12 +165,6 @@ public class Settings extends AppCompatActivity {
             ((EditTextPreference) getPreferenceManager().findPreference("oOWNMMSI")).setOnBindEditTextListener(validateMMSI);
 
             setSummaries();
-        }
-
-        static public int getModelType(Context context)
-        {
-            SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-            return preferences.getInt("oMODEL_TYPE", 0);
         }
 
         private void setSummaries() {
@@ -220,28 +219,17 @@ public class Settings extends AppCompatActivity {
             }
 
             final Preference tPROTOCOL = findPreference("tPROTOCOL");
-
-            tPROTOCOL.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
-                @Override
-                public boolean onPreferenceChange(Preference preference, Object newValue) {
-                    if ("TXT".equals(newValue.toString())) {
-                        findPreference("tRATE").setEnabled(false);
-                        findPreference("tTUNER").setEnabled(false);
-                    } else {
-                        findPreference("tRATE").setEnabled(is_enabled & true);
-                        findPreference("tTUNER").setEnabled(is_enabled & true);
-                    }
-                    return true;
-                }
+            tPROTOCOL.setOnPreferenceChangeListener((preference, newValue) -> {
+                enableTcpTuning(newValue.toString());
+                return true;
             });
+            enableTcpTuning(tPROTOCOL.getSharedPreferences().getString("tPROTOCOL", ""));
+        }
 
-            String currentProtocolValue = tPROTOCOL.getSharedPreferences().getString("tPROTOCOL", "");
-            if ("TXT".equals(currentProtocolValue)) {
-                findPreference("tRATE").setEnabled(false);
-                findPreference("tTUNER").setEnabled(false);
-            } else {
-                findPreference("tRATE").setEnabled(is_enabled & true);
-                findPreference("tTUNER").setEnabled(is_enabled & true);            }
+        private void enableTcpTuning(String protocol) {
+            boolean on = is_enabled && !"TXT".equals(protocol);
+            findPreference("tRATE").setEnabled(on);
+            findPreference("tTUNER").setEnabled(on);
         }
 
         @Override
@@ -272,12 +260,6 @@ public class Settings extends AppCompatActivity {
             editText.setFilters(new InputFilter[]{new InputFilterMinMax(0,65536)});
         };
 
-        EditTextPreference.OnBindEditTextListener validateInteger = editText -> {
-            editText.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
-            editText.selectAll();
-            editText.setFilters(new InputFilter[]{new InputFilter.LengthFilter(5)});
-        };
-
         EditTextPreference.OnBindEditTextListener validateMMSI = editText -> {
             editText.selectAll();
             editText.setInputType(InputType.TYPE_CLASS_NUMBER);
@@ -291,72 +273,101 @@ public class Settings extends AppCompatActivity {
         };
     }
 
-    static public boolean Apply(Context context) {
+    static public String Apply(Context context) {
+        SharedPreferences p = PreferenceManager.getDefaultSharedPreferences(context);
 
-        if (!SetDevice(new String[]{"rRATE", "rTUNER", "rFREQOFFSET", "sRATE", "sPORT", "sHOST", "tRATE", "tPROTOCOL","tTUNER", "tHOST", "tPORT", "mRATE", "hRATE"}, context))
-            return false;
-        if (!SetDeviceBoolean(new String[]{"rRTLAGC", "rBIASTEE", "mBIASTEE"}, "ON", "OFF", context))
-            return false;
-        if (!SetDeviceInteger(new String[]{"mLINEARITY", "sGAIN"}, context)) return false;
+        try {
+            int mmsi = SetOwnMMSI(p);
 
-        if(!SetRTLbandwidth(context)) return false;
+            JSONObject receiver = new JSONObject();
+            boolean text = false;
+            switch (DeviceManager.getDeviceType()) {
+                case RTLSDR:
+                    receiver.put("input", "rtlsdr").put("rtlsdr", device(p, "r", "RATE", "TUNER", "FREQOFFSET", "RTLAGC", "BIASTEE")
+                            .put("bandwidth", p.getBoolean("rBANDWIDTH", false) ? "192000" : "0"));
+                    break;
+                case AIRSPY:
+                    receiver.put("input", "airspy").put("airspy", device(p, "m", "RATE", "BIASTEE", "LINEARITY"));
+                    break;
+                case AIRSPYHF:
+                    receiver.put("input", "airspyhf").put("airspyhf", device(p, "h", "RATE"));
+                    break;
+                case SPYSERVER:
+                    receiver.put("input", "spyserver").put("spyserver", device(p, "s", "RATE", "PORT", "HOST", "GAIN"));
+                    break;
+                default:
+                    receiver.put("input", "rtltcp").put("rtltcp", device(p, "t", "RATE", "PROTOCOL", "TUNER", "HOST", "PORT"));
+                    text = p.getString("tPROTOCOL", "").equals("TXT");
+            }
 
-        if (!SetOwnMMSI(context)) return false;
+            JSONObject engine = new JSONObject();
+            if (!text)
+                engine.put("type", p.getString("oMODEL_TYPE", "Default").equals("Default") ? "v2_high" : "1")
+                        .put("settings", new JSONObject().put("fp_ds", p.getBoolean("oFP_DS", false) ? "on" : "off"));
+            else if (mmsi > 0)
+                engine.put("type", "auto").put("settings", new JSONObject().put("nmea_refresh", "on"));
+            if (engine.length() > 0)
+                receiver.put("engines", new JSONArray().put(engine));
 
-        if (!SetUDPoutput("u1", context)) return false;
-        if (!SetUDPoutput("u2", context)) return false;
-        if (!SetUDPoutput("u3", context)) return false;
-        if (!SetUDPoutput("u4", context)) return false;
+            JSONObject doc = new JSONObject().put("config", "aiscatcher").put("version", 1)
+                    .put("receiver", new JSONArray().put(receiver));
 
-        if (!SetTCPListener(context)) return false;
+            JSONArray udp = new JSONArray();
+            for (String u : new String[]{"u1", "u2", "u3", "u4"})
+                if (p.getBoolean(u + "SWITCH", true))
+                    udp.put(new JSONObject().put("host", p.getString(u + "HOST", "")).put("port", p.getString(u + "PORT", ""))
+                            .put("msgformat", p.getBoolean(u + "JSON", false) ? "JSON_NMEA" : "NMEA"));
+            doc.put("udp", udp);
 
-        if (!SetWebViewerOutput( context)) return false;
+            if (p.getBoolean("s1SWITCH", true))
+                doc.put("tcp_listener", new JSONArray().put(new JSONObject().put("port", p.getString("s1PORT", "")).put("msgformat", "NMEA")));
 
-        if(!SetSharing(context))  return false;
+            if (p.getBoolean("httpSWITCH", false)) {
+                String user = p.getString("httpUSER", ""), pass = p.getString("httpPASS", "");
+                String id = p.getString("httpID", ""), interval = p.getString("httpINTERVAL", "60");
 
-        if(!SetHTTPoutput(context)) return false;
+                JSONObject http = new JSONObject().put("url", p.getString("httpURL", ""));
+                if (!user.isEmpty() || !pass.isEmpty()) http.put("userpwd", user + ":" + pass);
+                if (!id.isEmpty()) http.put("stationid", id);
+                if (!interval.isEmpty()) http.put("interval", interval);
+                http.put("protocol", p.getString("httpPROTOCOL", "AISCATCHER")).put("gzip", p.getBoolean("httpGZIP", false) ? "on" : "off");
+                doc.put("http", new JSONArray().put(http));
+            }
 
-        return true;
-    }
+            String mode = p.getString("sSHARINGMODE", "ANONYMOUS"), key = p.getString("sSHARINGKEY", "");
+            boolean share = !mode.equals("NONE") && DeviceManager.isSharableSource();
+            doc.put("sharing", share);
+            if (share && mode.equals("KEY") && !key.isEmpty())
+                doc.put("sharing_key", key);
 
-    static private boolean SetHTTPoutput(Context context) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-
-        boolean b = preferences.getBoolean("httpSWITCH", false);
-        if (b) {
-            String url = preferences.getString("httpURL", "");
-            String user = preferences.getString("httpUSER", "");
-            String pass = preferences.getString("httpPASS", "");
-            String id = preferences.getString("httpID", "");
-            String interval = preferences.getString("httpINTERVAL", "60");
-            String protocol = preferences.getString("httpPROTOCOL", "AISCATCHER");
-            boolean gzip = preferences.getBoolean("httpGZIP", false);
-
-            String userpwd = (user.isEmpty() && pass.isEmpty()) ? "" : user + ":" + pass;
-
-            return AisCatcherJava.createHTTP(true, url, userpwd, id, interval, protocol, gzip) == 0;
+            return doc.toString();
+        } catch (JSONException e) {
+            return null;
         }
-        else
-            AisCatcherJava.createHTTP(false, "", "", "", "", "", false);
-        return true;
     }
 
-    static public int getModelType(Context context)
-    {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-        String set = preferences.getString("oMODEL_TYPE", "Default");
-
-        if(set.equals("Default")) return 0;
-        return 1;
+    static private JSONObject device(SharedPreferences p, String prefix, String... names) throws JSONException {
+        JSONObject o = new JSONObject();
+        for (String n : names) {
+            String key = prefix + n, value;
+            if (n.equals("RTLAGC") || n.equals("BIASTEE"))
+                value = p.getBoolean(key, true) ? "ON" : "OFF";
+            else if (n.equals("LINEARITY") || n.equals("GAIN"))
+                value = String.valueOf(p.getInt(key, 0));
+            else if ((value = p.getString(key, "")).isEmpty())
+                throw new JSONException("No value for " + key);
+            o.put(n.equals("RATE") ? "sample_rate" : n.toLowerCase(Locale.ROOT), value);
+        }
+        return o;
     }
 
-    static public int getCGFSetting(Context context)
-    {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-        String set = preferences.getString("oCGF_WIDE", "Default");
-        if(set.equals("Default")) return 1;
-        if(set.equals("Narrow")) return 0;
-        return 1;
+    static public int getWebViewerPort(Context context) {
+        SharedPreferences p = PreferenceManager.getDefaultSharedPreferences(context);
+        try {
+            return p.getBoolean("w1SWITCH", false) ? Integer.parseInt(p.getString("w1PORT", "")) : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     static public boolean getAutoStart(Context context)
@@ -371,65 +382,7 @@ public class Settings extends AppCompatActivity {
         return preferences.getBoolean("sKEEPSCREENON",false);
     }
 
-    static public boolean getFixedPointDownsampling(Context context)
-    {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-        return preferences.getBoolean("oFP_DS", false);
-    }
-
-    static private boolean SetDevice(String[] settings, Context context) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-
-        for (String s : settings) {
-            String p = preferences.getString(s, "");
-            if (Objects.equals(p, "")) return false;
-            if (AisCatcherJava.applySetting(s.substring(0, 1), s.substring(1), p) != 0)
-                return false;
-        }
-        return true;
-    }
-
-    static private boolean SetRTLbandwidth(Context context)
-    {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-        boolean b = preferences.getBoolean("rBANDWIDTH", false);
-        if(b) {
-            if (AisCatcherJava.applySetting("r", "BW", "192000") != 0)
-                return false;
-        }
-        else {
-            if (AisCatcherJava.applySetting("r", "BW", "0") != 0)
-                return false;
-        }
-        return true;
-    }
-
-    static private boolean SetDeviceBoolean(String[] settings, String st, String sf, Context context) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-
-        for (String s : settings) {
-            boolean b = preferences.getBoolean(s, true);
-            if (AisCatcherJava.applySetting(s.substring(0, 1), s.substring(1), b ? st : sf) != 0)
-                return false;
-        }
-        return true;
-    }
-
-    static private boolean SetDeviceInteger(String[] settings, Context context) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-
-        for (String s : settings) {
-            String p = String.valueOf(preferences.getInt(s, 0));
-            if (Objects.equals(p, "")) return false;
-            if (AisCatcherJava.applySetting(s.substring(0, 1), s.substring(1), p) != 0)
-                return false;
-        }
-        return true;
-    }
-
-    static private boolean SetOwnMMSI(Context context) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-
+    static private int SetOwnMMSI(SharedPreferences preferences) {
         String mmsi = preferences.getString("oOWNMMSI", "");
         String mode = preferences.getString("oOWNMODE", "ALL");
 
@@ -440,60 +393,16 @@ public class Settings extends AppCompatActivity {
             value = 0;
         }
 
-        if (value == 0)
-            return AisCatcherJava.setOwnMMSI(0, 0, 0) == 0;
-
         int m = 0, interval = 0;
-        if (mode.equals("BLOCK"))
+        if (value != 0 && mode.equals("BLOCK"))
             m = 2;
-        else if (!mode.equals("ALL")) {
+        else if (value != 0 && !mode.equals("ALL")) {
             m = 1;
             interval = Integer.parseInt(mode);
         }
-        return AisCatcherJava.setOwnMMSI(value, m, interval) == 0;
+        AisCatcherJava.setOwnMMSI(value, m, interval);
+        return value;
     }
-
-    static private boolean SetUDPoutput(String s, Context context) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-
-        boolean b = preferences.getBoolean(s + "SWITCH", true);
-        if (b) {
-            String host = preferences.getString(s + "HOST", "");
-            String port = preferences.getString(s + "PORT", "");
-            boolean JSON = preferences.getBoolean(s + "JSON", false);
-
-            return AisCatcherJava.createUDP(host, port, JSON) == 0;
-
-        }
-        return true;
-    }
-
-    static private boolean SetTCPListener(Context context) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-
-        boolean b = preferences.getBoolean("s1SWITCH", true);
-        if (b) {
-            String port = preferences.getString("s1PORT", "");
-
-            return AisCatcherJava.createTCPlistener( port) == 0;
-
-        }
-        return true;
-    }
-
-    static private boolean SetWebViewerOutput(Context context) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-
-        boolean b = preferences.getBoolean("w1SWITCH", false);
-        if (b) {
-            String port = preferences.getString("w1PORT", "");
-            return AisCatcherJava.createWebViewer(port) == 0;
-
-        }
-        return true;
-    }
-
-    static final String ANONYMOUS_KEY = "a6392e08-c57e-4e7a-a4fb-d73bfc7619ae";
 
     // Carry the old on/off switch over to the three-way mode. Sharing was off by
     // default, so anyone who never touched it keeps it off rather than being opted
@@ -508,29 +417,6 @@ public class Settings extends AppCompatActivity {
             mode = preferences.getString("sSHARINGKEY", "").isEmpty() ? "ANONYMOUS" : "KEY";
 
         preferences.edit().putString("sSHARINGMODE", mode).remove("sSHARING").commit();
-    }
-
-    static private boolean SetSharing(Context context) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-
-        String mode = preferences.getString("sSHARINGMODE", "ANONYMOUS");
-
-        // relayed input is not ours to contribute, only what we receive ourselves
-        if (mode.equals("NONE") || !DeviceManager.isSharableSource()) {
-            AisCatcherJava.createSharing(false, ANONYMOUS_KEY, false);
-            return true;
-        }
-
-        String key = ANONYMOUS_KEY;
-        boolean anonymous = true;
-
-        if (mode.equals("KEY")) {
-            key = preferences.getString("sSHARINGKEY", "");
-            anonymous = key.isEmpty();
-            if (anonymous) key = ANONYMOUS_KEY;
-        }
-
-        return AisCatcherJava.createSharing(true, key, anonymous) == 0;
     }
 
 }

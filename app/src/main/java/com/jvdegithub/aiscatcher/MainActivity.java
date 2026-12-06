@@ -20,7 +20,6 @@ package com.jvdegithub.aiscatcher;
 
 import static android.Manifest.permission.POST_NOTIFICATIONS;
 
-import android.Manifest;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -29,10 +28,6 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 
-import android.content.res.Configuration;
-import android.graphics.Color;
-import android.graphics.PorterDuff;
-import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -42,7 +37,6 @@ import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.webkit.WebView;
-import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -66,7 +60,7 @@ import com.jvdegithub.aiscatcher.ui.main.WebViewMapFragment;
 import java.io.IOException;
 import java.net.ServerSocket;
 
-public class MainActivity<binding> extends AppCompatActivity implements AisCatcherJava.AisCallback, DeviceManager.DeviceCallback {
+public class MainActivity extends AppCompatActivity implements AisCatcherJava.AisCallback, DeviceManager.DeviceCallback {
 
     private SharedPreferences.OnSharedPreferenceChangeListener preferenceChangeListener;
     private boolean firstRun = true;
@@ -111,9 +105,6 @@ public class MainActivity<binding> extends AppCompatActivity implements AisCatch
 
         logbook = LogBook.getInstance();
 
-        FrameLayout fragmentContainer = findViewById(R.id.fragment_container);
-
-        int currentApiVersion = android.os.Build.VERSION.SDK_INT;
         legacyVersion = shouldUseLegacyMode();
 
         Fragment fragment;
@@ -128,7 +119,7 @@ public class MainActivity<binding> extends AppCompatActivity implements AisCatch
         getSupportFragmentManager().beginTransaction().replace(R.id.fragment_container, fragment).commit();
 
         if(Settings.setDefaultOnFirst(this)) {
-            onOpening();
+            onAbout();
         }
 
         locationHelper = new LocationHelper(this);
@@ -153,7 +144,7 @@ public class MainActivity<binding> extends AppCompatActivity implements AisCatch
             return false;
         });
 
-        DeviceManager.Init(this);
+        DeviceManager.Init(getApplicationContext());
 
         preferenceChangeListener = new SharedPreferences.OnSharedPreferenceChangeListener() {
             public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
@@ -171,14 +162,7 @@ public class MainActivity<binding> extends AppCompatActivity implements AisCatch
         @Override
         public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
             super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-            if (requestCode == locationHelper.PERMISSION_REQUEST_CODE) {
-                if (grantResults.length > 0
-                        && grantResults[0] == PackageManager.PERMISSION_GRANTED
-                        && grantResults[1] == PackageManager.PERMISSION_GRANTED) {
-
-                    locationHelper.requestLocationUpdates();
-                }
-            }
+            locationHelper.onRequestPermissionsResult(requestCode, permissions, grantResults);
         }
 
         @Override
@@ -261,16 +245,14 @@ public class MainActivity<binding> extends AppCompatActivity implements AisCatch
 
         private void onPlayStop () {
             if (!AisService.isRunning(getApplicationContext())) {
-                if (Settings.Apply(this)) {
+                String config = Settings.Apply(this);
+                if (config != null) {
                     int fd = DeviceManager.openDevice();
                     if (fd != -1) {
                         Intent serviceIntent = new Intent(MainActivity.this, AisService.class);
-                        serviceIntent.putExtra("source", DeviceManager.getDeviceCode());
+                        serviceIntent.putExtra("config", config);
                         serviceIntent.putExtra("USB", fd);
-                        serviceIntent.putExtra("CGFWIDE", Settings.getCGFSetting(this));
-                        serviceIntent.putExtra("MODELTYPE", Settings.getModelType(this));
-                        serviceIntent.putExtra("FPDS", Settings.getFixedPointDownsampling(this) ? 1 : 0);
-                        serviceIntent.putExtra("USB", fd);
+                        serviceIntent.putExtra("LAN", Settings.getWebViewerPort(this));
                         ContextCompat.startForegroundService(MainActivity.this, serviceIntent);
                         updateUIwithStart();
                     } else
@@ -344,10 +326,6 @@ public class MainActivity<binding> extends AppCompatActivity implements AisCatch
             showDialog(html, "About");
         }
 
-        private void onOpening () {
-            onAbout();
-        }
-
         private void showDialog (@Nullable CharSequence msg, String title)
         {
             int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.90);
@@ -412,14 +390,6 @@ public class MainActivity<binding> extends AppCompatActivity implements AisCatch
         }
 
         @Override
-        public void onNMEA ( final String line){
-        }
-
-        @Override
-        public void onMessage ( final String line){
-        }
-
-        @Override
         public void onError ( final String line){
             runOnUiThread(() -> Toast.makeText(MainActivity.this, line, Toast.LENGTH_LONG).show());
         }
@@ -444,17 +414,8 @@ public class MainActivity<binding> extends AppCompatActivity implements AisCatch
     private static final int MIN_WEBVIEW_MAJOR = 93;
 
     private boolean shouldUseLegacyMode() {
-            int currentApiVersion = android.os.Build.VERSION.SDK_INT;
-            if (currentApiVersion < Build.VERSION_CODES.Q) {
-                return true;
-            }
-
-            if (isWebViewTooOld()) {
-                return true;
-            }
-
-            return false;
-        }
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || isWebViewTooOld();
+    }
 
     private boolean isWebViewTooOld() {
         try {

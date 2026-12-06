@@ -36,10 +36,6 @@ public class StatisticsFragment extends Fragment {
 
     TextView MB, Total, ChannelA, ChannelB, Msg123, Msg5, Msg1819, Msg24, MsgOther, WebPort;
 
-    public static StatisticsFragment newInstance() {
-        return new StatisticsFragment();
-    }
-
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
@@ -59,11 +55,6 @@ public class StatisticsFragment extends Fragment {
 
         Update();
         return rootview;
-    }
-
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
     }
 
     public void Update() {

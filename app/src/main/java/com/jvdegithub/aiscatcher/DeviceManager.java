@@ -67,21 +67,6 @@ public class DeviceManager {
             UID = u;
         }
 
-        String getDescription() {
-            return description;
-        }
-
-        int getUID() {
-            return UID;
-        }
-
-        UsbDevice getDevice() {
-            return device;
-        }
-
-        DeviceType getType() {
-            return type;
-        }
     }
 
     private static final ArrayList<Device> devices = new ArrayList<>();
@@ -119,10 +104,10 @@ public class DeviceManager {
             try {
                 UsbManager mUsbManager = (UsbManager) context.getSystemService(Context.USB_SERVICE);
 
-                if(mUsbManager.hasPermission(devices.get(deviceIndex).getDevice())) {
+                if(mUsbManager.hasPermission(devices.get(deviceIndex).device)) {
                     closeDevice();
 
-                    usbDeviceConnection = mUsbManager.openDevice(devices.get(deviceIndex).getDevice());
+                    usbDeviceConnection = mUsbManager.openDevice(devices.get(deviceIndex).device);
                     if (usbDeviceConnection == null) {
                         AisCatcherJava.onStatus("Cannot open USB device\n");
                         return -1;
@@ -138,8 +123,9 @@ public class DeviceManager {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                         f = PendingIntent.FLAG_MUTABLE;
 
-                    PendingIntent permissionIntent = PendingIntent.getBroadcast(context, 0, new Intent(ACTION_USB_PERMISSION), f);
-                    mUsbManager.requestPermission(devices.get(deviceIndex).getDevice(),permissionIntent);
+                    // explicit: Android 14 refuses a mutable implicit intent
+                    PendingIntent permissionIntent = PendingIntent.getBroadcast(context, 0, new Intent(ACTION_USB_PERMISSION).setPackage(context.getPackageName()), f);
+                    mUsbManager.requestPermission(devices.get(deviceIndex).device,permissionIntent);
                     AisCatcherJava.onStatus("Permission requested\n");
                     return -1;
 
@@ -180,22 +166,6 @@ public class DeviceManager {
         }
         return "Unknown";
     }
-    public static int getDeviceCode() {
-        switch (deviceType) {
-            case RTLTCP:
-                return 0;
-            case RTLSDR:
-                return 1;
-            case AIRSPY:
-                return 2;
-            case AIRSPYHF:
-                return 3;
-            case SPYSERVER:
-                return 4;
-        }
-        return 0;
-    }
-
     public static void closeDevice() {
 
         if (usbDeviceConnection != null) {
@@ -238,7 +208,7 @@ public class DeviceManager {
         return pairSet;
     }
 
-    private static boolean refreshList(boolean add) {
+    private static void refreshList(boolean add) {
 
         devices.clear();
 
@@ -276,7 +246,7 @@ public class DeviceManager {
 
         if (!add && (deviceType != DeviceType.RTLTCP && deviceType != DeviceType.SPYSERVER))
             for (int i = 0; i < devices.size(); i++)
-                if (devices.get(i).getType() == deviceType && devices.get(i).getUID() == deviceUID) {
+                if (devices.get(i).type == deviceType && devices.get(i).UID == deviceUID) {
                     select = i;
                     changed = false;
                 }
@@ -284,7 +254,6 @@ public class DeviceManager {
         setDevice(select);
 
         if (changed) onSourceChanged();
-        return changed;
     }
 
     public static void setDevice(int select) {
@@ -293,10 +262,8 @@ public class DeviceManager {
 
         deviceIndex = select;
         Device dev = devices.get(select);
-        deviceType = dev.getType();
-        deviceUID = dev.getUID();
-
-        AisCatcherJava.setDeviceDescription(dev.getDescription(),"","");
+        deviceType = dev.type;
+        deviceUID = dev.UID;
 
         onSourceChanged();
     }

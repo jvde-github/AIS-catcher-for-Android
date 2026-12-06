@@ -10,13 +10,11 @@ android {
         applicationId "com.jvdegithub.aiscatcher"
         minSdk 23
         targetSdk 34
-        versionCode 127
-        versionName '1.27'
+        versionCode 128
+        versionName '1.28'
 
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
-                cppFlags ''
                 arguments "-DANDROID_STL=c++_shared"
             }
         }
@@ -49,9 +47,6 @@ android {
         viewBinding true
         prefab true
     }
-    dataBinding{
-        enabled=true
-    }
     externalNativeBuild {
         cmake {
             path file('src/main/jni/CMakeLists.txt')
@@ -66,14 +61,8 @@ dependencies {
 
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.12.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.2.0'
-    implementation 'androidx.lifecycle:lifecycle-livedata-ktx:2.8.7'
-    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
     implementation 'androidx.legacy:legacy-support-v4:1.0.0'
     implementation 'androidx.preference:preference:1.2.1'
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'com.android.ndk.thirdparty:openssl:1.1.1q-beta-1'
-    testImplementation 'junit:junit:4.13.2'
-    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
-    androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
 }
